@@ -1,0 +1,8 @@
+source /usr/share/bash-completion/bash_completion
+source <(kubectl completion bash)
+source <(helm completion bash)
+alias k=kubectl
+complete -o default -F __start_kubectl k
+export do="--dry-run=client -o yaml"
+export EDITOR=vim KUBE_EDITOR=vim
+PS1='\[\e[32m\]ckad\[\e[0m\]:\w\$ '

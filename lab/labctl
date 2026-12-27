@@ -1,0 +1,50 @@
+#!/bin/bash
+# Runs inside the ckad-lab container; called by lab.ps1.
+cd /opt/ckad-dojo || exit 1
+source scripts/lib/common.sh
+
+web_stop() { pkill -f web/server.py 2>/dev/null; sleep 0.5; }
+
+wait_ready() {
+	for _ in $(seq 60); do
+		docker info &>/dev/null && kubectl get nodes 2>/dev/null | grep -q ' Ready' && return 0
+		sleep 2
+	done
+	print_error "Docker or the cluster is not ready (see /var/log/dockerd.log)"
+	return 1
+}
+
+clean() {
+	local active
+	active=$(get_active_exam) || return 0
+	# Keep the answers: the upstream cleanup deletes them
+	if [ -n "$(find exam/course -type f 2>/dev/null | head -1)" ]; then
+		echo "Saving score and answers of $active to results/ ..."
+		scripts/ckad-score.sh -e "$active" | grep 'TOTAL SCORE'
+	fi
+	# Fails if namespaces take over 60s to go away; a second run then finishes the job
+	scripts/ckad-cleanup.sh -e "$active" -y || scripts/ckad-cleanup.sh -e "$active" -y
+}
+
+case $1 in
+start)
+	exam="ckad-simulation$2"
+	exam_exists "$exam" || { print_error "No such exam: $2 (use 1-20)"; exit 1; }
+	wait_ready || exit 1
+	web_stop
+	if [ "$(get_active_exam)" = "$exam" ]; then
+		echo "Resuming $exam (the timer restarts)"
+	else
+		clean || exit 1
+		scripts/ckad-setup.sh -e "$exam" || print_error "Some setup steps failed, see above"
+		save_active_exam "$exam"
+	fi
+	nohup python3 -u web/server.py 9090 "$exam" 1 >/var/log/dojo-web.log 2>&1 &
+	for _ in $(seq 20); do curl -sf localhost:9090/ >/dev/null && exit 0; sleep 0.5; done
+	print_error "Web server did not start"; cat /var/log/dojo-web.log; exit 1
+	;;
+score) wait_ready || exit 1; if [ -n "$2" ]; then scripts/ckad-score.sh -q "$2"; else scripts/ckad-score.sh; fi ;;
+reset) wait_ready || exit 1; web_stop; clean ;;
+list) scripts/ckad-exam.sh list | tail -n +10 ;;
+*) echo "usage: labctl start N | score [Q] | reset | list"; exit 1 ;;
+esac

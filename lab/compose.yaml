@@ -1,0 +1,27 @@
+name: ckad-lab
+services:
+  lab:
+    build: .
+    image: ckad-lab:local
+    container_name: ckad-lab
+    hostname: ckad-lab
+    privileged: true # runs its own Docker daemon, separate from the host's
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      TZ: ICT-7 # Vietnam time, for the names in results/
+      KUBECONFIG: /state/kubeconfig
+      EXAM_STATE_DIR: /opt/ckad-dojo/exam/.state
+    ports: # localhost only: the terminal has no password
+      - "127.0.0.1:9090:9091"
+      - "127.0.0.1:7682:7682"
+    volumes:
+      - ../workspace:/opt/ckad-dojo/exam
+      - ../results:/results
+      - ../.state:/state
+      - docker-data:/var/lib/docker
+    networks: [kind]
+volumes:
+  docker-data:
+networks:
+  kind:
+    external: true
